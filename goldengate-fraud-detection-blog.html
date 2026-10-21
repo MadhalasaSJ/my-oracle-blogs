@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catching Fraud Before the Next Transaction</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Archivo:wght@400;500;600&display=swap">
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#1a1418;
+  --ink2:#241c21;
+  --wine:#4a1d2a;
+  --gold:#c9a14a;
+  --cream:#f3ead9;
+  --mute:#b9ad9b;
+  --vine:#6f8a45;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-behavior:smooth;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--ink);color:var(--cream);font:400 17px/1.75 "Archivo",system-ui,sans-serif}
+a{color:var(--gold);text-underline-offset:3px}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.hero{
+  min-height:78vh;display:flex;flex-direction:column;justify-content:flex-end;
+  padding:72px 24px 64px;
+  background:
+    linear-gradient(180deg,rgba(26,20,24,.55) 0%,rgba(26,20,24,.92) 100%),
+    linear-gradient(120deg,#3b4a5c 0%,#4b5a3a 45%,#4a1d2a 100%);
+}
+.wrap{max-width:720px;margin:0 auto;width:100%}
+.tag{display:inline-block;border:1px solid var(--gold);color:var(--gold);border-radius:999px;padding:6px 16px;font-size:14px;letter-spacing:.04em}
+h1{font:400 clamp(40px,7vw,76px)/1.05 "Instrument Serif",Georgia,serif;margin:28px 0 20px;letter-spacing:-.01em}
+h1 em{color:var(--gold)}
+.lede{font-size:20px;color:var(--mute);max-width:600px;margin:0}
+.by{margin-top:28px;font-size:15px;color:var(--mute)}
+main{padding:56px 24px 40px}
+h2{font:400 clamp(30px,4.5vw,40px)/1.15 "Instrument Serif",Georgia,serif;margin:64px 0 16px;color:var(--cream)}
+h3{font:600 18px/1.4 "Archivo",sans-serif;margin:36px 0 6px;color:var(--gold)}
+p{margin:0 0 18px;max-width:66ch}
+ul,ol{padding-left:22px;margin:0 0 20px}
+li{margin-bottom:8px}
+strong{font-weight:600}
+.pull{border-left:3px solid var(--gold);background:var(--ink2);padding:18px 22px;margin:28px 0;font:italic 400 24px/1.4 "Instrument Serif",Georgia,serif}
+.flow{display:grid;gap:0;margin:28px 0;max-width:520px}
+.flow div{background:var(--ink2);border:1px solid #3a2e35;padding:12px 18px;font-size:15px}
+.flow div+div{border-top:0}
+.flow .core{background:var(--wine);border-color:var(--gold)}
+.flow small{display:block;color:var(--mute);font-size:13px}
+pre{background:#120d10;border:1px solid #3a2e35;padding:18px 20px;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--cream);margin:20px 0 24px}
+code{font:.9em ui-monospace,Menlo,Consolas,monospace;color:var(--gold)}
+pre code{color:inherit;font-size:inherit}
+.scroll{overflow-x:auto;margin:20px 0 28px}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:15px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #3a2e35;vertical-align:top}
+th{color:var(--gold);font-weight:600}
+.note{background:var(--wine);border:1px solid var(--gold);padding:20px 24px;margin:48px 0 0}
+.note p{margin:0}
+footer{padding:32px 24px 56px;color:var(--mute);font-size:15px;border-top:1px solid #3a2e35}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <span class="tag">Oracle Cloud, data engineering</span>
+    <h1>Catching fraud before the <em>next</em> transaction</h1>
+    <p class="lede">A design for a real time payment intelligence pipeline built on OCI GoldenGate, OCI Streaming and a fraud engine of your own.</p>
+    <p class="by">By Madhalasa S J, 21 October 2026</p>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+
+<h2>The data is usually there. It just shows up late.</h2>
+<p>Picture a small online payment. A few seconds later, another one leaves the same account. Then a transfer. Then a withdrawal that looks nothing like how this customer normally behaves.</p>
+<p>Any one of those could be fine. Together they might be a hijacked account, or someone trying to move money before anybody notices.</p>
+<p>Banks and payment companies deal with this all the time. The information needed to spot the pattern often already exists somewhere, spread across payment databases, account systems and analytics platforms. The trouble starts when the fraud system only gets that data through periodic batch jobs. It ends up looking at an old photo of what is happening.</p>
+<p>So here is the question I wanted to explore: can we build something that reacts to database changes as they happen, instead of waiting for the next extract?</p>
+<div class="pull">GoldenGate does not detect fraud. It delivers the changing data a fraud engine needs to decide sooner.</div>
+<p>I’ll treat OCI GoldenGate as the change capture layer in a bigger pipeline, not as another replication tool. That distinction matters, and I’ll keep coming back to it.</p>
+
+<h2>Why batch jobs hurt here</h2>
+<p>A typical analytics setup goes like this. Transactions pile up in an operational database. A scheduled job pulls them out at some interval, transforms them, loads them into an analytical store, and then rules or models run on whatever arrived. Alerts come last.</p>
+<p>That works well for reporting, history and model training. It gets awkward when timing matters. Say an export runs every 15 minutes and a suspicious run of payments starts one minute after it finishes. Nothing downstream knows about it until the next run.</p>
+<p>You can shorten the interval, but then you are extracting and processing more often, which adds load on the source system. For payment fraud, where a pattern is built from several events, continuous change data capture is worth a serious look.</p>
+
+<h2>What OCI GoldenGate actually does</h2>
+<p>Oracle GoldenGate reads committed changes from database transaction logs and delivers them to supported targets. Think change data capture, transactional replication and continuous data integration. OCI GoldenGate is the managed cloud version, so you don’t have to build and look after the underlying infrastructure yourself.</p>
+<p>In this scenario its job is narrow. It spots relevant changes in the payment database and hands them to a downstream system. A committed change to a payment row can reach a streaming pipeline without anyone running a full table export.</p>
+<ul>
+  <li><strong>Continuous capture.</strong> Downstream systems see changes as they happen.</li>
+  <li><strong>Fewer full extracts.</strong> You work with changes instead of rescanning all history.</li>
+  <li><strong>Clean separation.</strong> The payment app keeps processing while another system reads the change feed.</li>
+</ul>
+<p>Actual latency depends on your configuration, workload, network and whatever sits downstream. GoldenGate gives you near real time data movement. It does not promise that every transaction gets flagged or blocked instantly.</p>
+
+<h2>The pipeline I’d build</h2>
+<p>An Oracle database is the source. OCI GoldenGate captures committed changes, OCI Streaming carries them as events, and a separate fraud service scores them. This is a proposed design using documented OCI features. OCI GoldenGate does not ship with a fraud engine.</p>
+<div class="flow" aria-label="Pipeline overview">
+  <div>Payment application <small>takes the payment, writes it to the database</small></div>
+  <div>Operational payment database <small>the authoritative record</small></div>
+  <div class="core">OCI GoldenGate <small>captures committed changes</small></div>
+  <div>OCI Streaming <small>durable, scalable event transport</small></div>
+  <div>Fraud detection consumer <small>rules plus a machine learning model</small></div>
+  <div>Risk scoring, then alert or review</div>
+</div>
+<p>Because capture, transport and analysis are separate pieces, you can improve the model or add another consumer without touching the payment database design.</p>
+
+<h2>Building it, one piece at a time</h2>
+
+<h3>Decide which data matters</h3>
+<p>Before touching GoldenGate, work out which changes are useful. Take a simplified <code>PAYMENTS</code> table with a payment ID, account ID, amount, merchant ID, status, transaction time and channel (web, mobile or point of sale). A real schema will differ. It should probably also cover currency, direction, device information, and the gap between attempted, authorised, settled, reversed and failed payments.</p>
+<p>That last point is easy to miss. One payment row can change several times in its life. If you treat every update as a brand new transaction, your velocity counts inflate and you get false alerts. Decide up front which database operations count as events and how each one should be read.</p>
+
+<h3>Set up OCI GoldenGate</h3>
+<p>In the OCI Console the general flow is to create a GoldenGate deployment, connect the source database, and connect the target. The details depend on your source, network layout, database privileges and deployment type. At a high level you will:</p>
+<ol>
+  <li>Provision a suitable deployment.</li>
+  <li>Configure the source connection.</li>
+  <li>Prepare the database for change capture, including the logging and permissions it needs.</li>
+  <li>Point the capture process at the payment tables you care about.</li>
+  <li>Create the target connection and set up delivery to your streaming destination.</li>
+  <li>Start everything and check that changes really arrive.</li>
+</ol>
+<p>Exact Extract, distribution and Replicat settings vary with source, target and version, so take them from the matching Oracle quickstart and don’t copy them from a different topology. Oracle’s documentation includes tutorials for replicating from Autonomous Database to OCI Streaming and Apache Kafka.</p>
+
+<h3>Send changes to OCI Streaming</h3>
+<p>OCI Streaming is a messaging layer for applications that produce and read continuous event data, and it works with supported Kafka APIs. Here is the sort of event a consumer might expect:</p>
+<pre><code>{
+  "payment_id": "PAY10482",
+  "account_id": "ACC2091",
+  "amount": 48000,
+  "currency": "INR",
+  "merchant_id": "MER318",
+  "payment_status": "COMPLETED",
+  "transaction_time": "21 Oct 2026 12:30:15 UTC",
+  "operation": "INSERT"
+}</code></pre>
+<p>That is an example of the shape my consumer might use. It is not GoldenGate’s guaranteed default message format. The real payload depends on the output format, metadata and mapping you configure. Your consumer should also handle updates and deletes if they appear in the change stream.</p>
+<p>Think about partitioning early. Events for one account usually need to be processed in order so velocity is calculated correctly. Pick a partition key to match, and remember that ordering across different partitions is not automatic.</p>
+
+<h3>Start with rules</h3>
+<p>This is where suspicious behaviour actually gets identified. A rule engine is a good first version because it is easier to explain, test and validate than a model you rushed into production. The consumer keeps recent history per account and checks signals like:</p>
+<ul>
+  <li><strong>Velocity.</strong> Did this account suddenly make a lot of payments in a short window?</li>
+  <li><strong>Amount.</strong> Is this payment far from the account’s usual size?</li>
+  <li><strong>Rapid transfers.</strong> Are several transfers happening in a row in a way that deserves a closer look?</li>
+  <li><strong>Context.</strong> An unfamiliar channel, or a merchant tied to unusual activity?</li>
+</ul>
+<pre><code>def flag_transaction(payment, recent_payments):
+    recent_count = count_payments(
+        recent_payments,
+        account_id=payment["account_id"],
+        window_minutes=5
+    )
+
+    unusually_large = (
+        payment["amount"] > account_baseline(payment["account_id"])
+    )
+
+    rapid_activity = recent_count >= 5
+
+    return unusually_large and rapid_activity</code></pre>
+<p>That is pseudocode, not a finished implementation. You would build <code>count_payments</code> and <code>account_baseline</code> on top of a proper state store and tune the thresholds on real transaction data. Five payments in five minutes does not mean fraud by itself. Real rules need to respect normal customer behaviour, account history, transaction type and what a false positive costs you.</p>
+
+<h3>Add a machine learning model</h3>
+<p>Rules are a solid start, but they struggle with messy behaviour and fraud patterns that keep changing. A model can blend several signals into a risk score. Gradient boosted trees, logistic regression and anomaly detection are all reasonable candidates, depending on your data. Useful features include:</p>
+<ul>
+  <li>The amount compared with the customer’s usual spending.</li>
+  <li>How many payments happened recently, and the time since the last one.</li>
+  <li>How often money goes to a merchant that is new for this account.</li>
+  <li>Location or device changes, where you can lawfully use them.</li>
+  <li>Recent account changes and confirmed fraud outcomes.</li>
+</ul>
+<p>The consumer reshapes the event, fetches historical features, and calls a model endpoint. A score like 0.92 suggests high risk, but it only reads as a probability if the model was calibrated that way. It is not proof of fraud.</p>
+<p>GoldenGate’s role does not change here. It supplies fresh source data. Feature engineering, training, inference and monitoring are separate jobs. If you use OCI’s machine learning services, Oracle’s credit card fraud detection reference architecture is worth reading for the bigger picture.</p>
+
+<h3>Turn the score into a response</h3>
+<p>A flagged transaction only helps if the result reaches the right people or systems. Low risk results get recorded and watched. Medium risk ones trigger extra verification or go to a reviewer. High risk ones alert the fraud operations team and start your organisation’s approved risk control workflow.</p>
+<p>The fraud service should not assume it can reverse a completed payment or block one the source application already authorised. If the business needs a decision before money moves, that decision belongs in the payment application’s synchronous authorisation path. A CDC pipeline suits continuous monitoring and downstream detection far better than it suits a guaranteed pre authorisation check. Keep that in mind whenever someone calls a system real time fraud prevention.</p>
+
+<h2>What happens when something breaks</h2>
+<p>A fraud pipeline should not be judged only on how fast it is when everything works. Think through a few bad days.</p>
+<ul>
+  <li><strong>The consumer stops.</strong> It should resume from the right stream position, within your retention and consumer settings. Events should not vanish because an app restarted.</li>
+  <li><strong>An event arrives twice.</strong> Use stable transaction IDs and idempotency controls so duplicates don’t inflate counts or fire repeat actions.</li>
+  <li><strong>GoldenGate falls behind.</strong> Watch replication lag, process status, errors and throughput. A healthy pipeline that is several minutes late may miss what the fraud team needs.</li>
+  <li><strong>One transaction updates a payment many times.</strong> Separate state changes from new payments, and handle reversals and corrections properly.</li>
+  <li><strong>The fraud service is down.</strong> Define retries, failure handling, alerting and recovery. Critical events must not be dropped quietly.</li>
+</ul>
+<p>Security belongs at every stage too. Use encrypted connections, least privilege credentials, private networking where needed, and controlled access to streaming topics. Mask or minimise payment data wherever the downstream job doesn’t need the original fields. None of this is optional if you want a demo that behaves like a real system.</p>
+
+<h2>How I’d measure it</h2>
+<p>It is tempting to say near real time replication cuts fraud losses. Without a measured implementation, that claim is premature. A better approach is to track metrics that show whether detection got faster and stayed good.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Metric</th><th>What it tells you</th></tr></thead>
+  <tbody>
+    <tr><td>Change capture latency</td><td>How long changes take to become available downstream</td></tr>
+    <tr><td>End to end detection latency</td><td>Time from the database change to a score or alert</td></tr>
+    <tr><td>Event throughput</td><td>How many events the pipeline handles under load</td></tr>
+    <tr><td>Precision</td><td>How many flagged transactions were truly fraud</td></tr>
+    <tr><td>Recall</td><td>How much of the known fraud the system catches</td></tr>
+    <tr><td>False positive rate</td><td>How often legitimate activity gets flagged</td></tr>
+    <tr><td>Recovery time</td><td>How fast things return to normal after a failure</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Compare the new pipeline with the existing batch process on the same test data and a similar workload. A good result shows lower latency, reliable event handling and acceptable detection quality. How big the gain is will depend on your database, GoldenGate setup, streaming infrastructure, model and environment.</p>
+
+<h2>Is GoldenGate the right tool?</h2>
+<p>It shines when the signals you need are committed database changes and those changes must flow continuously to another system. It is not the best starting point for every fraud problem.</p>
+<p>If your payment application already publishes transaction events to a message broker, use those. Adding CDC just to capture the same information is extra complexity. And if you need to reject a payment before authorisation, the decision has to happen in the payment path itself. A downstream replication pipeline is not a substitute.</p>
+<p>GoldenGate gets more attractive when you need to pull data out of existing databases, capture changes without repeatedly exporting whole tables, or feed operational data to several downstream systems.</p>
+
+<h2>From copied rows to useful decisions</h2>
+<p>The interesting thing about OCI GoldenGate isn’t that it copies records from one place to another. It’s what other systems can do once those changes are available.</p>
+<p>In this design, GoldenGate gives you a steady feed of relevant database changes. OCI Streaming moves them, and a separate consumer applies rules, pulls in history or calls a model. The risk result then goes to alerting and response. A plain replication workflow becomes one part of an event driven architecture.</p>
+<div class="pull">Moving data fast is only half the job. The value comes from turning fresh, trustworthy data into a decision.</div>
+<p>GoldenGate supplies the capture layer. How good the fraud detection turns out depends on the data, the logic, the model, the safeguards and the operations around it.</p>
+
+<div class="note">
+  <p><strong>A fair warning.</strong> This is an architecture proposal. I haven’t deployed it end to end. Before treating the configuration or event payload as proven, run Oracle’s streaming tutorial and check the real output. That is what would turn this into a hands on implementation post.</p>
+</div>
+
+<h2>References</h2>
+<ol>
+  <li><a href="https://docs.oracle.com/en/database/goldengate/core/26/coredoc/overview-oracle-goldengate.html">Oracle GoldenGate overview</a>: CDC capabilities, architecture and use cases.</li>
+  <li><a href="https://docs.oracle.com/en/cloud/paas/goldengate-service/index.html">OCI GoldenGate documentation</a>: deployment setup and supported replication scenarios.</li>
+  <li><a href="https://docs.oracle.com/en/learn/oci-gg-to-streaming/index.html">Stream data using Oracle GoldenGate and Oracle GoldenGate for Big Data</a>: database to OCI Streaming tutorial.</li>
+  <li><a href="https://docs.oracle.com/en/solutions/models-credit-card-fraud-detection/">Oracle credit card fraud detection reference architecture</a>: data ingestion, model inference and fraud detection.</li>
+</ol>
+
+</div>
+</main>
+<footer><div class="wrap">Written by Madhalasa S J</div></footer>
+</body>
+</html>
