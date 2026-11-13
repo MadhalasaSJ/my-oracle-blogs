@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="Madhalasa SJ">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One message, many readers: OCI Queue fan out and consumer groups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E6F2EE;
+  --paper:#F7FBF9;
+  --ink:#1B2B2A;
+  --teal:#0F5257;
+  --coral:#F0644F;
+  --butter:#F4C94A;
+  --plum:#3B2142;
+  --line:#BFD8D1;
+  --muted:#51696A;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Source Serif 4",Georgia,serif;font-size:19px;line-height:1.7}
+a{color:var(--teal)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+.layout{display:grid;grid-template-columns:240px minmax(0,1fr);max-width:1180px;margin:0 auto}
+nav.side{position:sticky;top:0;align-self:start;height:100vh;padding:40px 24px;border-right:2px solid var(--line);font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:15px}
+nav.side strong{display:block;font-size:17px;margin-bottom:18px;color:var(--teal)}
+nav.side a{display:block;padding:7px 0 7px 12px;color:var(--muted);text-decoration:none;border-left:3px solid transparent}
+nav.side a:hover{color:var(--ink);border-left-color:var(--coral)}
+main{min-width:0}
+.hero{background:var(--teal);color:#fff;padding:56px 48px 0}
+.hero h1{font:800 clamp(34px,5vw,58px)/1.05 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 18px;max-width:15em;letter-spacing:-0.02em}
+.hero p{max-width:34em;margin:0 0 8px;color:#D5ECE6;font-size:20px}
+.hero .byline{font:700 17px "Bricolage Grotesque",system-ui,sans-serif;color:#F4C94A;margin:0 0 14px}
+.hero svg{display:block;width:100%;height:auto;margin-top:24px}
+article{padding:48px 48px 24px;max-width:820px}
+h2{font:700 30px/1.2 "Bricolage Grotesque",system-ui,sans-serif;margin:56px 0 14px;color:var(--teal);letter-spacing:-0.01em}
+h2:first-child{margin-top:0}
+h3{font:700 20px "Bricolage Grotesque",system-ui,sans-serif;margin:28px 0 6px}
+p{margin:0 0 18px}
+ul{padding-left:22px;margin:0 0 18px}
+li{margin-bottom:8px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:#D3E7E1;padding:2px 6px;border-radius:4px}
+pre{background:var(--plum);color:#F5E9F7;padding:20px 22px;border-radius:10px;overflow-x:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;margin:0 0 22px}
+.tablewrap{overflow-x:auto;margin:0 0 22px}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:16px;background:var(--paper)}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--teal);color:#fff;font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:700}
+.aside{background:var(--butter);color:#2A2205;padding:18px 22px;border-radius:10px;margin:0 0 22px}
+.aside p{margin:0}
+.flow{list-style:none;padding:0;margin:0 0 22px;border-left:4px solid var(--coral)}
+.flow li{padding:2px 0 2px 20px;margin-bottom:14px}
+.flow b{font-family:"Bricolage Grotesque",system-ui,sans-serif}
+.try{margin:0 0 22px;padding:20px 22px;background:var(--paper);border-radius:10px;border:2px solid var(--line)}
+.try label{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:700;display:block;margin-bottom:10px}
+.try select,.try input{font:inherit;font-size:16px;padding:8px 10px;margin:0 10px 10px 0;border:2px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+.try input{width:90px}
+.result{font-size:16px;margin:6px 0 0}
+.result span{display:inline-block;margin:4px 8px 4px 0;padding:4px 12px;border-radius:999px;font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:700;font-size:14px}
+.on{background:var(--teal);color:#fff}
+.off{background:#D3E7E1;color:var(--muted)}
+.note{font-size:16px;color:var(--muted);margin:-8px 0 22px}
+.refs li a{word-break:break-word}
+footer{padding:24px 48px 56px;color:var(--muted);font-size:16px}
+@media (max-width:860px){
+  .layout{display:block}
+  nav.side{position:static;height:auto;border-right:0;border-bottom:2px solid var(--line);padding:18px 20px;display:flex;flex-wrap:wrap;gap:4px 14px}
+  nav.side strong{width:100%;margin-bottom:4px}
+  nav.side a{border-left:0;padding:4px 0}
+  .hero,article,footer{padding-left:22px;padding-right:22px}
+  body{font-size:18px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .dot{animation:run 4s ease-in-out infinite}
+  @keyframes run{0%{opacity:0}15%{opacity:1}85%{opacity:1}100%{opacity:0}}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="side" aria-label="On this page">
+  <strong>On this page</strong>
+  <a href="#why">Why bother</a>
+  <a href="#queue">What a queue is</a>
+  <a href="#groups">Consumer groups</a>
+  <a href="#example">Shipment example</a>
+  <a href="#console">Setting it up</a>
+  <a href="#fail">When things break</a>
+  <a href="#access">Who can read what</a>
+  <a href="#test">What I'd test</a>
+  <a href="#streaming">Queue or Streaming</a>
+  <a href="#refs">References</a>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>One message, many readers: OCI Queue fan out and consumer groups</h1>
+  <p class="byline">By Madhalasa SJ</p>
+  
+  <svg viewBox="0 0 900 220" role="img" aria-label="One message enters a queue on the left and splits into four paths leading to four separate consumer groups">
+    <rect x="30" y="80" width="90" height="60" rx="10" fill="#F4C94A"/>
+    <text x="75" y="116" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-weight="700" font-size="16" fill="#2A2205">Producer</text>
+    <path d="M120 110 H250" stroke="#F4C94A" stroke-width="4" fill="none"/>
+    <rect x="250" y="70" width="130" height="80" rx="12" fill="#F7FBF9"/>
+    <text x="315" y="116" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-weight="800" font-size="20" fill="#0F5257">Queue</text>
+    <g fill="none" stroke="#F0644F" stroke-width="4" stroke-linecap="round">
+      <path d="M380 100 C470 100 480 30 600 30 H690"/>
+      <path d="M380 105 C470 105 500 80 600 80 H690"/>
+      <path d="M380 115 C470 115 500 140 600 140 H690"/>
+      <path d="M380 120 C470 120 480 190 600 190 H690"/>
+    </g>
+    <g font-family="Bricolage Grotesque, sans-serif" font-weight="700" font-size="15" fill="#fff">
+      <rect x="690" y="10" width="180" height="40" rx="8" fill="#3B2142"/><text x="780" y="36" text-anchor="middle">Operations</text>
+      <rect x="690" y="60" width="180" height="40" rx="8" fill="#3B2142"/><text x="780" y="86" text-anchor="middle">Risk</text>
+      <rect x="690" y="120" width="180" height="40" rx="8" fill="#3B2142"/><text x="780" y="146" text-anchor="middle">Region</text>
+      <rect x="690" y="170" width="180" height="40" rx="8" fill="#3B2142"/><text x="780" y="196" text-anchor="middle">Delays</text>
+    </g>
+    <circle class="dot" cx="250" cy="110" r="7" fill="#F4C94A"/>
+  </svg>
+</header>
+
+<article>
+<h2 id="why">Why bother with any of this</h2>
+<p>Most apps don't live alone. Something happens, an order lands or a payment goes through, and five different parts of the system want to hear about it. One sends an email. One checks for fraud. One adds a line to a report.</p>
+<p>The usual fix is a queue for each of them, or some home made code that copies the message around. It works for a while. Then somebody ends up babysitting it.</p>
+<p>In February 2026 Oracle added fan out with filtering to OCI Queue, built on something called consumer groups. You publish a message once and several services read it separately. I went through the announcement and the docs to see how it behaves.</p>
+<div class="aside"><p>A quick honest note. The shipment example below is one I made up to keep things easy to picture, and the interactive box is a drawing of the filter logic, not a live OCI queue. The facts about how the service behaves come from Oracle's announcement and documentation, which I've linked at the bottom.</p></div>
+
+<h2 id="queue">First, what OCI Queue is</h2>
+<p>It's a fully managed messaging service from Oracle. You don't run any servers for it. Its job is to let one part of your app hand work to another part without waiting for an answer.</p>
+<p>Three pieces matter here:</p>
+<ul>
+  <li><b>Producer.</b> Creates a message and sends it in.</li>
+  <li><b>Queue.</b> Holds the message until somebody is ready for it.</li>
+  <li><b>Consumer.</b> Pulls the message, does the work, then deletes it to say "done".</li>
+</ul>
+<p>Notice the word pulls. Consumers go and ask the queue for messages. The queue doesn't push anything at them. That detail stays the same with consumer groups, which is part of why the feature is easy to slot in.</p>
+
+<h2 id="groups">So what do consumer groups change</h2>
+<p>Before this, three services wanting the same event usually meant three queues, or a routing layer in the middle. Now one queue can have several consumer groups, and each group is its own path to the messages.</p>
+<p>You turn it on per queue. When you do, OCI creates a <b>primary consumer group</b> for you. It gets every message as long as it's switched on. You can't delete it and you can't put a filter on it, but you can disable it.</p>
+<p>The groups you add yourself work a bit differently. You can delete them, disable them, give them a filter, and set how many delivery attempts happen before a message goes to a dead letter queue. Leave the filter empty and that group simply gets everything, just like the primary one.</p>
+<p>Here's the part I like. The message itself is stored once. OCI keeps track of which groups still need it and removes it only after every matching group has handled it. So you aren't paying for five copies of the same thing.</p>
+
+<h2 id="example">An example: shipment tracking</h2>
+<p>Picture a logistics company. Trucks, warehouses and depots all report in. One update has a body, which is the actual content, and a few attributes, which are little labels you stick on the message.</p>
+<pre>Body:
+{ "shipment_id": "SHIP1024", "note": "Truck delayed at the depot" }
+
+Attributes:
+event_type  = shipment_delayed
+region      = south
+priority    = 5
+temperature = 8.5</pre>
+<p>Now four teams care about different slices. So we set up four groups:</p>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Consumer group</th><th>What it's for</th><th>Filter</th></tr></thead>
+  <tbody>
+    <tr><td>Operations (primary)</td><td>Watches every shipment event</td><td>None allowed on the primary group</td></tr>
+    <tr><td>Risk</td><td>Looks at the urgent ones</td><td><code>:priority &gt;= 5</code></td></tr>
+    <tr><td>Regional</td><td>Follows shipments in the south</td><td><code>:region = "south"</code></td></tr>
+    <tr><td>Delays</td><td>Chases down late shipments</td><td><code>:event_type = "shipment_delayed"</code></td></tr>
+  </tbody>
+</table>
+</div>
+<p>The detail that catches people out is that filters only look at attributes. They never read the body. If you want to filter on priority, priority has to ride along as an attribute. Attribute values can be text or numbers, the keys are case sensitive, and they count toward the total message size.</p>
+<p>Filters can do more than a single check. You can combine them with AND, OR and NOT, test whether an attribute exists at all with something like <code>NOT :region</code>, or match the start or end of a text value with <code>hasPrefix</code> and <code>hasSuffix</code>. Something like <code>:priority &gt;= 5 AND :region = "south"</code> works for a group that only wants urgent southern events.</p>
+
+<div class="try">
+  <label for="ev">Try it. Pick an event and see who gets it.</label>
+  <select id="ev" aria-label="Event type">
+    <option value="shipment_delayed">shipment_delayed</option>
+    <option value="shipment_delivered">shipment_delivered</option>
+  </select>
+  <select id="rg" aria-label="Region">
+    <option value="south">south</option>
+    <option value="north">north</option>
+  </select>
+  <input id="pr" type="number" min="1" max="10" value="5" aria-label="Priority">
+  <p class="result" id="out" aria-live="polite"></p>
+</div>
+<p class="note">This is an illustration of the filter logic. It isn't connected to a live OCI environment.</p>
+
+<p>With our delayed, southern, priority 5 shipment, all four groups get a copy. None of them needs to know the others exist. The risk team doesn't care how delays are handled, and the regional team never has to call anyone.</p>
+
+<h2 id="console">Setting it up in the console</h2>
+<p>Oracle's announcement walks through the OCI Console, and it's short. Here's the order of things.</p>
+<ol class="flow">
+  <li><b>Create the queue.</b> Go to Developer Services, then Queues, and click Create Queue. Give it a name. Under Queue capabilities, switch on Enable consumer groups.</li>
+  <li><b>Look at the primary group.</b> Open the queue and go to the Consumer groups tab. You should see the primary group, active, with no filter.</li>
+  <li><b>Add a second group.</b> Click Add consumer group, name it, optionally set the dead letter delivery attempts, and type in a filter such as <code>:priority &gt;= 5</code>.</li>
+  <li><b>Send some messages.</b> Add a body and attributes. Try a few with different priority values.</li>
+  <li><b>Poll each group.</b> The primary group should show everything. The filtered group should only show the messages that matched.</li>
+</ol>
+<p class="note">One thing to keep in mind: console polling is a peek rather than normal application consumption. Polled messages temporarily become unavailable to other consumers until the visibility timeout expires. Polling also increments the delivery count, so repeated testing can affect the dead letter queue behaviour.</p>
+<p>Oracle's own test does the same thing with an attribute called age and a filter of age over 40. They send three messages with different ages, and only the ones that qualify turn up in the filtered group.</p>
+
+<h2 id="fail">When a consumer falls over</h2>
+<p>Passing messages around is the easy bit. The harder question is what happens on a bad day.</p>
+<h3>Visibility timeout</h3>
+<p>Once a consumer grabs a message, it's hidden from others in that group for a while. If the work runs long, the consumer can ask for more time.</p>
+<h3>Dead letter queue</h3>
+<p>If a message fails too many times, it can be moved aside so you can look at it later. On the groups you create yourself, you set that number of attempts per group.</p>
+<h3>Separate paths</h3>
+<p>Each group keeps its own visibility and delivery settings. If Risk is struggling, Operations keeps going.</p>
+<div class="aside"><p>Plan for repeats. A message can occasionally show up twice, so write your consumers to cope with that. Charging a customer twice because a message came back is the classic way to learn this lesson.</p></div>
+
+<h2 id="access">Who gets to read what</h2>
+<p>Consumer groups are IAM resources in their own right. That means you can let one app pull from one group without handing it control of the whole queue. Your fraud service reads its group and nothing else. If it ever misbehaves, the damage stays small.</p>
+
+<h2 id="test">What I'd test before trusting it</h2>
+<p>Reading docs is one thing. These are the spots where I'd stop and try it myself, because they're where a surprise would hurt most.</p>
+<ul>
+  <li><b>Switch off the primary group, then send a message nobody matches.</b> Oracle says it's dropped for good and a metric is emitted. Go find that metric in OCI Monitoring so you know where to look when it matters.</li>
+  <li><b>Change a filter while messages are waiting.</b> The docs say filters only run when a message is first published, so the messages already sitting there aren't checked again. Only new ones follow the new rule.</li>
+  <li><b>Leave out an attribute your filter needs.</b> The docs cover checking whether an attribute exists, but I'd confirm exactly what happens to a comparison when it's missing.</li>
+  <li><b>Mix up capital letters.</b> Filters and attribute values are case sensitive, so "South" and "south" are different things.</li>
+  <li><b>Check the limits.</b> A filter can be up to 256 characters, and OCI Queue currently supports up to 10 consumer groups per queue, including the primary group. Keep this limit in mind when designing the routing architecture.</li>
+  <li><b>Don't count on strict order.</b> Don't build logic that assumes messages arrive exactly as sent.</li>
+  <li><b>Keep an eye on it.</b> Watch queue depth, failed deliveries and the dead letter queue.</li>
+</ul>
+<p>The goal isn't to move messages faster. It's to make the app hold up when something breaks or traffic jumps.</p>
+
+<h2 id="streaming">Queue or Streaming?</h2>
+<p>They sound alike but solve different problems.</p>
+<p>OCI Queue fits background jobs and one off messages where each one needs handling by someone and then it's done. OCI Streaming fits cases where lots of readers need the same flow of events, where you want to replay old events, or where you need Kafka compatibility. If you're stuck between the two, ask whether you'll ever need to read the past again. If yes, lean toward Streaming.</p>
+
+<h2>Wrapping up</h2>
+<p>Consumer groups with fan out and filtering let you send a message once and have several services pick it up their own way. No extra queues to babysit and no home made dispatcher in the middle.</p>
+<p>What I like most is the lack of tangling. Each service keeps its own filter, its own retries and its own permissions. If you're building something with a lot of moving parts, like shipping, payments or an online shop, it's worth setting up a test queue and trying the five console steps yourself. It takes a few minutes.</p>
+
+<h2 id="refs">References</h2>
+<ul class="refs">
+  <li><a href="https://blogs.oracle.com/cloud-infrastructure/oci-queue-fan-out-filtering-consumer-groups">Oracle Cloud Infrastructure blog: announcing OCI Queue fan out with filtering</a></li>
+  <li><a href="https://docs.oracle.com/en-us/iaas/Content/queue/fanout-top.htm">Oracle docs: fan out messages to many consumer groups in a queue</a></li>
+  <li><a href="https://docs.oracle.com/en-us/iaas/Content/queue/overview.htm">Oracle docs: OCI Queue overview</a></li>
+  <li><a href="https://docs.oracle.com/en/solutions/select-a-messaging-solution/technology-based-message-transmission.html">Oracle docs: selecting a messaging solution</a></li>
+</ul>
+</article>
+<footer>Always check the Oracle docs for current limits and settings before you build on any of this.</footer>
+</main>
+</div>
+
+<script>
+(function(){
+  var ev=document.getElementById('ev'),rg=document.getElementById('rg'),pr=document.getElementById('pr'),out=document.getElementById('out');
+  function show(){
+    var p=Number(pr.value)||0;
+    var groups=[
+      ['Operations',true],
+      ['Risk',p>=5],
+      ['Regional',rg.value==='south'],
+      ['Delays',ev.value==='shipment_delayed']
+    ];
+    out.innerHTML=groups.map(function(g){return '<span class="'+(g[1]?'on':'off')+'">'+g[0]+(g[1]?' gets it':' skips it')+'</span>';}).join('');
+  }
+  ev.addEventListener('change',show);rg.addEventListener('change',show);pr.addEventListener('input',show);
+  show();
+})();
+</script>
+</body>
+</html>
